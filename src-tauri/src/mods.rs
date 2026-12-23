@@ -24,7 +24,7 @@ pub async fn mods_list() -> Vec<Value> { dir().map(|d| read(&d)).unwrap_or_defau
 pub async fn mods_open() -> Result<(), String> {
     let d = dir().ok_or("not ready")?;
     if !d.exists() { for (name, files) in EXAMPLES { let m = d.join(name); fs::create_dir_all(&m).map_err(|e| e.to_string())?; for (f, t) in files { fs::write(m.join(f), t).map_err(|e| e.to_string())?; } } }
-    Command::new("xdg-open").arg(d).spawn().map(|_| ()).map_err(|e| e.to_string())
+    if os::open(&d.to_string_lossy()) { Ok(()) } else { Err(format!("Open this folder yourself: {}", d.display())) }
 }
 
 #[cfg(test)]

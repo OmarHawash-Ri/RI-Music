@@ -12,7 +12,6 @@
 // `/a?v=<video id>&q=<quality>` is the local address the player gets; the proxy answers it from the store and fetches what is missing.
 use super::*;
 use std::collections::HashMap;
-use std::os::unix::fs::{FileExt, MetadataExt};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize};
 use std::sync::{Arc, Condvar};
 
@@ -56,8 +55,8 @@ pub fn store_open(key: &str, total: u64) -> Option<Arc<Store>> {
     let file = fs::OpenOptions::new().create(true).read(true).write(true).open(&bin).ok()?;
     // Without a block list only a file that really takes up its whole size on disk is a finished one. (A file gets its full LENGTH before its
     // first byte arrives; trusting the length alone made half-fetched songs count as complete and go silent after some seconds.)
-    let mut have = match (&old, read_idx(&idx, total)) { (Some(_), Some(h)) => h, (Some(m), None) if m.blocks() * 512 >= total => vec![true; block_count(total)], _ => vec![] };
-    let mut magic = [0u8; 8]; let starts_ok = file.read_exact_at(&mut magic, 0).is_ok() && (&magic[4..] == b"ftyp" || magic[..4] == [0x1a, 0x45, 0xdf, 0xa3]);
+    let mut have = match (&old, read_idx(&idx, total)) { (Some(_), Some(h)) => h, (Some(m), None) if os::surely_whole(m, total) => vec![true; block_count(total)], _ => vec![] };
+    let mut magic = [0u8; 8]; let starts_ok = os::read_at(&file, &mut magic, 0).is_ok() && (&magic[4..] == b"ftyp" || magic[..4] == [0x1a, 0x45, 0xdf, 0xa3]);
     let fresh = have.is_empty() || (have[0] && !starts_ok);
     if fresh { let _ = file.set_len(0); let _ = file.set_len(total); have = vec![false; block_count(total)]; }
     let s = Arc::new(Store { key: key.to_string(), total, file, have: Mutex::new(have), unsaved: AtomicU32::new(0) });
@@ -78,12 +77,12 @@ impl Store {
     // the first ~18 s and the last block (the player always asks for both before it starts)
     pub fn head_ready(&self) -> bool { head_of(&lk(&self.have)) }
     fn put(&self, i: usize, data: &[u8]) -> bool {
-        if self.file.write_all_at(data, block_start(i)).is_err() { return false; }
+        if os::write_at(&self.file, data, block_start(i)).is_err() { return false; }
         self.have.lock().unwrap_or_else(|e| e.into_inner())[i] = true;
         if self.unsaved.fetch_add(1, Ordering::Relaxed) >= 3 || i + 1 == self.n() { self.save_idx(); }
         true
     }
-    fn read(&self, pos: u64, len: u64) -> Option<Vec<u8>> { let mut b = vec![0u8; len as usize]; self.file.read_exact_at(&mut b, pos).ok()?; Some(b) }
+    fn read(&self, pos: u64, len: u64) -> Option<Vec<u8>> { let mut b = vec![0u8; len as usize]; os::read_at(&self.file, &mut b, pos).ok()?; Some(b) }
     fn save_idx(&self) {
         self.unsaved.store(0, Ordering::Relaxed);
         let h = self.have.lock().unwrap_or_else(|e| e.into_inner()); let mut bytes = vec![0u8; (h.len() + 7) / 8]; for (i, b) in h.iter().enumerate() { if *b { bytes[i / 8] |= 1 << (i % 8); } }
@@ -381,7 +380,7 @@ pub fn prep_submit(items: Vec<PrepIn>, prio: u8, full: bool, quality: Option<Str
 pub async fn prep_state(items: Vec<PrepIn>, quality: Option<String>) -> Vec<String> { let q = qtag(quality.as_deref()); items.iter().map(|p| prep_state_of(p, q).to_string()).collect() }
 // ids of everything prepared + the size of the store (for Settings)
 #[tauri::command]
-pub async fn store_info() -> Value { let d = dir(); let (mut n, mut bytes) = (0u64, 0u64); if let Some(d) = d { for e in fs::read_dir(d).into_iter().flatten().flatten() { if e.path().extension().map(|x| x == "bin").unwrap_or(false) { n += 1; bytes += e.metadata().map(|m| m.blocks() * 512).unwrap_or(0); } } } serde_json::json!({ "songs": n, "bytes": bytes, "queued": PREP_Q.lock().unwrap_or_else(|e| e.into_inner()).len() }) }
+pub async fn store_info() -> Value { let d = dir(); let (mut n, mut bytes) = (0u64, 0u64); if let Some(d) = d { for e in fs::read_dir(d).into_iter().flatten().flatten() { if e.path().extension().map(|x| x == "bin").unwrap_or(false) { n += 1; bytes += e.metadata().map(|m| os::on_disk(&m)).unwrap_or(0); } } } serde_json::json!({ "songs": n, "bytes": bytes, "queued": PREP_Q.lock().unwrap_or_else(|e| e.into_inner()).len() }) }
 
 // ------------------------------------------------------------------ housekeeping
 pub fn init() {
@@ -402,7 +401,7 @@ fn trim() {
         match p.extension().and_then(|x| x.to_str()) {
             Some("part") => { let _ = fs::remove_file(&p); }
             Some("bin") => {
-                let size = m.blocks() * 512; let when = m.modified().unwrap_or(UNIX_EPOCH);
+                let size = os::on_disk(&m); let when = m.modified().unwrap_or(UNIX_EPOCH);
                 // cache files no song points at any more (left behind by the old naming)
                 if !used.is_empty() && when < day_ago && !p.file_stem().and_then(|k| k.to_str()).map(|k| used.contains(k)).unwrap_or(true) { let _ = fs::remove_file(p.with_extension("idx")); if fs::remove_file(&p).is_ok() { n += 1; freed += size; } }
                 else { files.push((when, size, p)); }
@@ -426,10 +425,10 @@ mod tests {
     fn url(id: &str, itag: u32, clen: u64) -> String { format!("https://x.googlevideo.com/videoplayback?id={id}&itag={itag}&clen={clen}&expire={}", now() + 9999) }
 
     #[test] fn half_fetched_file_without_a_list_is_not_complete() {
-        let d = setup(); let total = 3_000_000; let f = fs::File::create(d.join("half.bin")).unwrap(); f.write_all_at(&block(0, total), 0).unwrap(); f.set_len(total).unwrap();
+        let d = setup(); let total = 3_000_000; let f = fs::File::create(d.join("half.bin")).unwrap(); os::write_at(&f, &block(0, total), 0).unwrap(); f.set_len(total).unwrap();
         let s = store_open("half", total).unwrap(); assert!(!s.complete()); assert!(!s.has(3));
     }
-    #[test] fn finished_file_without_a_list_still_counts() {
+    #[cfg(unix)] #[test] fn finished_file_without_a_list_still_counts() {
         let d = setup(); let mut v = vec![7u8; 500_000]; v[4..8].copy_from_slice(b"ftyp"); fs::write(d.join("done.bin"), &v).unwrap(); fs::File::open(d.join("done.bin")).unwrap().sync_all().unwrap();
         assert!(store_open("done", 500_000).unwrap().complete());
     }
@@ -442,7 +441,7 @@ mod tests {
         let c = note_source("aaaaaaaaaaa", "std", &url("o-TWO", 139, 400)).unwrap(); assert_ne!(a.0, c.0);
         assert!(source_url("aaaaaaaaaaa", "std", 1000).is_none()); assert!(source_url("aaaaaaaaaaa", "std", 400).is_some());       // another format's address is never used for this file
     }
-    #[test] fn hundreds_of_songs_do_not_pile_up_open_files() {
+    #[cfg(target_os = "linux")] #[test] fn hundreds_of_songs_do_not_pile_up_open_files() {
         setup(); let fds = || fs::read_dir("/proc/self/fd").unwrap().count(); let before = fds();
         for i in 0..400 { store_open(&format!("many{i}"), 200_000).unwrap(); } assert!(fds() < before + OPEN_MAX + 20, "{} open", fds());
         for i in 0..400 { assert_eq!(peek(&format!("many{i}"), 200_000), "none"); }

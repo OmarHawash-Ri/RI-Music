@@ -1,10 +1,15 @@
+// no extra console window on Windows
+#![cfg_attr(windows, windows_subsystem = "windows")]
 mod spotdirect;
 mod store;
 mod yt;
 mod mods;
+mod os;
+#[cfg(target_os = "linux")]
+mod mpris;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{fs, io::{Read, Seek, SeekFrom, Write}, net::{TcpListener, TcpStream}, sync::{Mutex, OnceLock}, os::unix::net::UnixStream, path::PathBuf, process::Command, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{fs, io::{Read, Seek, SeekFrom, Write}, net::{TcpListener, TcpStream}, sync::{Mutex, OnceLock}, path::PathBuf, process::Command, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use sha2::{Digest, Sha256};
 use tauri::{Emitter, Manager};
@@ -34,9 +39,9 @@ struct Track {
 
 fn ytdlp() -> String {
     // prefer a copy shipped next to the app, fall back to system yt-dlp
-    for p in ["bin/yt-dlp", "../bin/yt-dlp", "../../bin/yt-dlp"] {
-        if std::path::Path::new(p).exists() { return p.to_string(); }
-    }
+    let name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
+    if let Some(p) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(name))).filter(|p| p.is_file()) { return p.to_string_lossy().into(); }
+    for d in ["bin", "../bin", "../../bin"] { let p = std::path::Path::new(d).join(name); if p.exists() { return p.to_string_lossy().into(); } }
     "yt-dlp".to_string()
 }
 
@@ -68,7 +73,7 @@ fn parse_entries(stdout: &[u8], source: &str) -> Vec<Track> {
 
 fn run_search(prefix: &str, q: &str, n: u32, source: &str) -> Vec<Track> {
     let term = format!("{prefix}{n}:{q}");
-    Command::new(ytdlp())
+    os::cmd(&ytdlp())
         .args(["--flat-playlist", "--no-warnings", "--ignore-errors", "-j", &term])
         .output().map(|o| parse_entries(&o.stdout, source)).unwrap_or_default()
 }
@@ -299,12 +304,13 @@ for line in sys.stdin:
     if line: pool.submit(work, json.loads(line))
 "#;
 fn helper_start() -> bool {
+    if cfg!(windows) { return false; }                                   // no Python there: yt-dlp.exe answers directly
     let _one = lk(&HELPER_START); if lk(&HELPER).is_some() { return true; }
     static RUN: AtomicU64 = AtomicU64::new(1); let run = RUN.fetch_add(1, Ordering::Relaxed);
     let Some(dir) = HELPER_DIR.get() else { return false };
     let script = dir.join("resolver.py"); if fs::write(&script, HELPER_PY).is_err() { return false; }
     let lib = ["bin/pylib", "../bin/pylib", "../../bin/pylib"].iter().map(std::path::Path::new).find(|p| p.exists()).and_then(|p| fs::canonicalize(p).ok());
-    let mut cmd = Command::new("python3"); cmd.env("RI_COOKIES", dir.join("youtube-cookies.txt"));
+    let mut cmd = os::cmd("python3"); cmd.env("RI_COOKIES", dir.join("youtube-cookies.txt"));
     if let Some(l) = lib { cmd.env("PYTHONPATH", l); }
     let Ok(mut child) = cmd.arg("-u").arg(&script).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else { return false };
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { return false };
@@ -338,7 +344,7 @@ fn resolve_helper(url: &str, fmt: Option<&str>) -> Reply {
     match rx.recv_timeout(Duration::from_secs(60)) { Ok(r) => r, Err(_) => { pending().lock().unwrap_or_else(|e| e.into_inner()).remove(&id); Err("timed out".into()) } }
 }
 fn resolve_cli(url: &str) -> Reply {
-    let o = Command::new(ytdlp()).args(["-f", "bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http]/bestaudio", "--js-runtimes", "node", "--no-playlist", "--no-warnings", "--print", "%(webpage_url)s", "-g", url]).output().map_err(|e| e.to_string())?;
+    let o = os::cmd(&ytdlp()).args(["-f", "bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http]/bestaudio", "--js-runtimes", "node", "--no-playlist", "--no-warnings", "--print", "%(webpage_url)s", "-g", url]).output().map_err(|e| e.to_string())?;
     let out = String::from_utf8_lossy(&o.stdout); let mut l = out.lines();
     let (page, u) = (l.next().unwrap_or("").to_string(), l.next().unwrap_or("").to_string());
     if u.is_empty() { Err(String::from_utf8_lossy(&o.stderr).to_string()) } else { Ok((u, page)) }
@@ -426,7 +432,7 @@ async fn import_playlist(input: String) -> Result<Vec<Track>, String> {
         if t.contains("open.spotify.com/") { return spotify_public(&t).map(|x| x.1); }
         if t.starts_with("http") {
             let src = if t.contains("soundcloud") { "soundcloud" } else { "youtube" };
-            let o = Command::new(ytdlp()).args(["--flat-playlist", "--no-warnings", "-j", &t]).output().map_err(|e| e.to_string())?;
+            let o = os::cmd(&ytdlp()).args(["--flat-playlist", "--no-warnings", "-j", &t]).output().map_err(|e| e.to_string())?;
             Ok(parse_entries(&o.stdout, src))
         } else {
             let mut out = vec![];
@@ -520,7 +526,7 @@ fn parse_q(req: &str) -> std::collections::HashMap<String, String> {
     let target = req.lines().next().unwrap_or("").split(' ').nth(1).unwrap_or("");
     target.split_once('?').map(|x| x.1).unwrap_or("").split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (dec(k), dec(v))).collect()
 }
-fn open_browser(url: &str) { for c in ["xdg-open", "brave-browser", "brave"] { if Command::new(c).arg(url).spawn().is_ok() { return; } } }
+fn open_browser(url: &str) { os::open(url); }
 const DONE_PAGE: &str = "<html><head><meta charset='utf-8'><title>RI Music</title></head><body style='margin:0;background:#050507;color:#fff;font-family:system-ui,sans-serif;display:grid;place-items:center;height:100vh;text-align:center'><div><div style='font-size:54px'>🎧</div><h2 style='margin:8px 0'>RI Music is connected</h2><p style='color:#999'>You can close this tab and go back to the app.</p></div><script>setTimeout(()=>window.close(),1800)</script></body></html>";
 fn oauth_flow(url: &str, state: Option<&str>, key: &str) -> Result<std::collections::HashMap<String, String>, String> {
     let l = TcpListener::bind("127.0.0.1:8989").map_err(|e| format!("Port 8989 is busy: {e}"))?;
@@ -1034,20 +1040,11 @@ async fn scrobble(app: tauri::AppHandle, artist: String, title: String, duration
 }
 
 // ---------------------------------------------------------------- Discord Rich Presence (local IPC, your own application id)
-static DC: Mutex<Option<(String, UnixStream)>> = Mutex::new(None);
+static DC: Mutex<Option<(String, os::Discord)>> = Mutex::new(None);
 fn dc_frame(op: u32, j: &Value) -> Vec<u8> { let b = j.to_string().into_bytes(); let mut v = op.to_le_bytes().to_vec(); v.extend((b.len() as u32).to_le_bytes()); v.extend(b); v }
-fn dc_read(s: &mut UnixStream) { let mut h = [0u8; 8]; if s.read_exact(&mut h).is_ok() { let n = u32::from_le_bytes([h[4], h[5], h[6], h[7]]) as usize; let mut b = vec![0u8; n.min(65536)]; let _ = s.read_exact(&mut b); } }
-fn dc_connect(cid: &str) -> Option<UnixStream> {
-    let rt = std::env::var("XDG_RUNTIME_DIR").ok()?;
-    for base in ["", "app/com.discordapp.Discord/", "snap.discord/", "app/com.discordapp.DiscordCanary/"] {
-        for i in 0..10 {
-            if let Ok(mut s) = UnixStream::connect(format!("{rt}/{base}discord-ipc-{i}")) {
-                let _ = s.set_read_timeout(Some(Duration::from_secs(2))); let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
-                if s.write_all(&dc_frame(0, &serde_json::json!({ "v": 1, "client_id": cid }))).is_ok() { dc_read(&mut s); return Some(s); }
-            }
-        }
-    }
-    None
+fn dc_read(s: &mut os::Discord) { let mut h = [0u8; 8]; if s.read_exact(&mut h).is_ok() { let n = u32::from_le_bytes([h[4], h[5], h[6], h[7]]) as usize; let mut b = vec![0u8; n.min(65536)]; let _ = s.read_exact(&mut b); } }
+fn dc_connect(cid: &str) -> Option<os::Discord> {
+    os::discord().into_iter().find_map(|mut s| { s.write_all(&dc_frame(0, &serde_json::json!({ "v": 1, "client_id": cid }))).ok()?; dc_read(&mut s); Some(s) })
 }
 #[tauri::command]
 async fn discord_set(client_id: String, title: String, artist: String, start: u64, playing: bool) {
@@ -1154,7 +1151,7 @@ async fn yt_library(app: tauri::AppHandle) -> Result<Value, String> {
         let ck = yt_args(&app); if ck.is_empty() { return Err("Not signed in to YouTube".to_string()); }
         let mk = |id: &str, name: &str, kind: &str| serde_json::json!({ "id": id, "name": name, "image": "", "count": 0, "kind": kind });
         let mut out = vec![mk("LM", "Liked music", "music"), mk("LL", "Liked videos", "video"), mk("WL", "Watch later", "video"), mk("HIST", "Recent history", "video")];
-        if let Ok(o) = Command::new(ytdlp()).args(&ck).args(["--flat-playlist", "--no-warnings", "--ignore-errors", "-j", "https://www.youtube.com/feed/playlists"]).output() {
+        if let Ok(o) = os::cmd(&ytdlp()).args(&ck).args(["--flat-playlist", "--no-warnings", "--ignore-errors", "-j", "https://www.youtube.com/feed/playlists"]).output() {
             for line in String::from_utf8_lossy(&o.stdout).lines() {
                 let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
                 let url = v["url"].as_str().unwrap_or(""); let Some(i) = url.find("list=") else { continue };
@@ -1172,7 +1169,7 @@ async fn yt_tracks(app: tauri::AppHandle, id: String) -> Result<Vec<Track>, Stri
         let ck = yt_args(&app);
         let url = if id == "HIST" { "https://www.youtube.com/feed/history".to_string() } else if id == "LM" { "https://music.youtube.com/playlist?list=LM".to_string() } else { format!("https://www.youtube.com/playlist?list={id}") };
         let end = if id == "HIST" { "60" } else { "500" };
-        let o = Command::new(ytdlp()).args(&ck).args(["--flat-playlist", "--no-warnings", "--ignore-errors", "--playlist-end", end, "-j", &url]).output().map_err(|e| e.to_string())?;
+        let o = os::cmd(&ytdlp()).args(&ck).args(["--flat-playlist", "--no-warnings", "--ignore-errors", "--playlist-end", end, "-j", &url]).output().map_err(|e| e.to_string())?;
         let list = parse_entries(&o.stdout, "youtube");
         if list.is_empty() && !o.status.success() { return Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("YouTube refused").to_string()); }
         Ok(list)
@@ -1189,7 +1186,7 @@ async fn video_url(url: String, height: u32) -> Result<String, String> {
         let s = match resolve_helper(&url, Some(&f)) {
             Ok((u, _)) => u,
             Err(_) => {
-                let o = Command::new(ytdlp()).args(["-f", &f, "--js-runtimes", "node", "--no-playlist", "--no-warnings", "-g", &url]).output().map_err(|e| e.to_string())?;
+                let o = os::cmd(&ytdlp()).args(["-f", &f, "--js-runtimes", "node", "--no-playlist", "--no-warnings", "-g", &url]).output().map_err(|e| e.to_string())?;
                 let s = String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string();
                 if s.is_empty() { return Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("no video stream").to_string()); }
                 s
@@ -1407,7 +1404,7 @@ fn scan_audio(dir: &std::path::Path, out: &mut Vec<Track>, root: &std::path::Pat
 }
 #[tauri::command]
 fn local_add(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let p = if let Some(r) = path.trim().strip_prefix("~/") { format!("{}/{r}", std::env::var("HOME").unwrap_or_default()) } else { path.trim().to_string() };
+    let p = if let Some(r) = path.trim().strip_prefix("~/") { format!("{}/{r}", os::home().display()) } else { path.trim().to_string() };
     let c = fs::canonicalize(&p).map_err(|_| "That folder does not exist".to_string())?;
     if !c.is_dir() { return Err("That is not a folder".into()); }
     let mut s = srvs_load(&app); let c = c.to_string_lossy().to_string();
@@ -1663,17 +1660,18 @@ fn now_set(json: String) { if json.len() < 3_000_000 { *NOW.lock().unwrap_or_els
 // desktop notification when the song changes (KDE shows it natively)
 #[tauri::command]
 fn notify(title: String, body: String) {
-    let _ = Command::new("notify-send").args(["-a", "RI Music", "-i", "ri-music", "-t", "4000", &title.chars().take(120).collect::<String>(), &body.chars().take(160).collect::<String>()]).spawn();
+    os::notify(&title.chars().take(120).collect::<String>(), &body.chars().take(160).collect::<String>());
 }
 
 // ---------------------------------------------------------------- output device (PipeWire / PulseAudio: move this app's streams)
 fn pactl_json(what: &str) -> Vec<Value> {
-    Command::new("pactl").args(["-f", "json", "list", what]).output().ok().and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default()
+    os::cmd("pactl").args(["-f", "json", "list", what]).output().ok().and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default()
 }
 #[tauri::command]
 async fn audio_outputs() -> Result<Value, String> {
+    if cfg!(windows) { return Err("Windows chooses: Settings > Sound > Volume mixer".into()); }
     tauri::async_runtime::spawn_blocking(|| {
-        let def = Command::new("pactl").arg("get-default-sink").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let def = os::cmd("pactl").arg("get-default-sink").output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
         let list: Vec<Value> = pactl_json("sinks").iter().filter_map(|s| Some(serde_json::json!({ "name": s["name"].as_str()?, "desc": s["description"].as_str().unwrap_or(s["name"].as_str()?) }))).collect();
         if list.is_empty() { return Err("No sound outputs found (pactl is missing or PipeWire is not running)".to_string()); }
         Ok(serde_json::json!({ "default": def, "list": list }))
@@ -1682,20 +1680,21 @@ async fn audio_outputs() -> Result<Value, String> {
 // sends every stream RI Music is playing to `sink` ("" = the system default); returns how many were moved
 #[tauri::command]
 async fn audio_route(sink: String) -> Result<u32, String> {
+    if cfg!(windows) { return Ok(0); }
     tauri::async_runtime::spawn_blocking(move || {
         let target = if sink.is_empty() { "@DEFAULT_SINK@".to_string() } else { sink };
         let mut n = 0;
         for i in pactl_json("sink-inputs") {
             if i["properties"]["application.name"].as_str() != Some("ri-music") { continue; }
             let Some(idx) = i["index"].as_u64() else { continue };
-            if Command::new("pactl").args(["move-sink-input", &idx.to_string(), &target]).status().map(|s| s.success()).unwrap_or(false) { n += 1; }
+            if os::cmd("pactl").args(["move-sink-input", &idx.to_string(), &target]).status().map(|s| s.success()).unwrap_or(false) { n += 1; }
         }
         Ok(n)
     }).await.map_err(|e| e.to_string())?
 }
 
 // ---------------------------------------------------------------- offline downloads (yt-dlp -> ~/Music/RI Music)
-fn dl_dir() -> PathBuf { home_dir().join("Music/RI Music") }
+fn dl_dir() -> PathBuf { os::home().join("Music").join("RI Music") }
 static DLS: Mutex<Option<Vec<Value>>> = Mutex::new(None);
 fn dl_index() -> PathBuf { data_dir().join("downloads.json") }
 fn dl_with<R>(f: impl FnOnce(&mut Vec<Value>) -> R) -> R {
@@ -1717,7 +1716,7 @@ fn dl_start(id: String, title: String, artist: String, thumb: String, url: Strin
         let mut stem = format!("{} - {}", safe(&artist), safe(&title)); stem.truncate(stem.char_indices().nth(110).map(|(i, _)| i).unwrap_or(stem.len()));
         let stem = format!("{} [{}]", stem.trim(), id.chars().rev().take(6).collect::<String>());
         let tpl = dl_dir().join(format!("{stem}.%(ext)s"));
-        let o = Command::new(ytdlp()).args(["-f", "bestaudio[ext=m4a]/bestaudio", "--no-playlist", "--no-warnings", "--js-runtimes", "node", "-o"]).arg(&tpl).args(["--print", "after_move:filepath", &url]).output();
+        let o = os::cmd(&ytdlp()).args(["-f", "bestaudio[ext=m4a]/bestaudio", "--no-playlist", "--no-warnings", "--js-runtimes", "node", "-o"]).arg(&tpl).args(["--print", "after_move:filepath", &url]).output();
         let res = match o { Ok(o) if o.status.success() => { let p = String::from_utf8_lossy(&o.stdout).lines().last().unwrap_or("").trim().to_string(); if p.is_empty() { Err("no file".to_string()) } else { Ok(p) } }
             Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("download failed").chars().take(160).collect()), Err(e) => Err(e.to_string()) };
         dl_with(|v| if let Some(e) = v.iter_mut().find(|e| e["id"] == id.as_str()) { match &res {
@@ -1742,7 +1741,7 @@ fn gapless_files() -> Result<String, String> {
     Ok(d.to_string_lossy().into())
 }
 #[tauri::command]
-fn dl_open() { let _ = fs::create_dir_all(dl_dir()); let _ = Command::new("xdg-open").arg(dl_dir()).spawn(); }
+fn dl_open() { let _ = fs::create_dir_all(dl_dir()); os::open(&dl_dir().to_string_lossy()); }
 #[tauri::command]
 fn dl_remove(id: String) {
     dl_with(|v| { if let Some(i) = v.iter().position(|e| e["id"] == id.as_str()) { let e = v.remove(i); if let Some(p) = e["path"].as_str().filter(|p| !p.is_empty()) { if std::path::Path::new(p).starts_with(dl_dir()) { let _ = fs::remove_file(p); } } } });
@@ -1752,73 +1751,12 @@ fn dl_remove(id: String) {
 #[derive(Clone, Default)]
 struct MediaState { title: String, artist: String, art: String, playing: bool, has: bool, length_us: i64 }
 static MEDIA: Mutex<Option<MediaState>> = Mutex::new(None);
-static MCONN: OnceLock<zbus::Connection> = OnceLock::new();
 fn media() -> MediaState { MEDIA.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default() }
 fn show_main(app: &tauri::AppHandle) { if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); } }
-struct MprisRoot { app: tauri::AppHandle }
-#[zbus::interface(name = "org.mpris.MediaPlayer2")]
-impl MprisRoot {
-    fn raise(&self) { show_main(&self.app); }
-    fn quit(&self) { self.app.exit(0); }
-    #[zbus(property)] fn can_quit(&self) -> bool { true }
-    #[zbus(property)] fn can_raise(&self) -> bool { true }
-    #[zbus(property)] fn has_track_list(&self) -> bool { false }
-    #[zbus(property)] fn identity(&self) -> String { "RI Music".into() }
-    #[zbus(property)] fn desktop_entry(&self) -> String { "ri-music".into() }
-    #[zbus(property)] fn supported_uri_schemes(&self) -> Vec<String> { vec![] }
-    #[zbus(property)] fn supported_mime_types(&self) -> Vec<String> { vec![] }
-}
-struct MprisPlayer { app: tauri::AppHandle }
-#[zbus::interface(name = "org.mpris.MediaPlayer2.Player")]
-impl MprisPlayer {
-    fn next(&self) { let _ = self.app.emit("remote", "next"); }
-    fn previous(&self) { let _ = self.app.emit("remote", "prev"); }
-    fn pause(&self) { let _ = self.app.emit("remote", "pause"); }
-    fn play_pause(&self) { let _ = self.app.emit("remote", "playpause"); }
-    fn stop(&self) { let _ = self.app.emit("remote", "pause"); }
-    fn play(&self) { let _ = self.app.emit("remote", "play"); }
-    fn seek(&self, _offset: i64) {}
-    fn set_position(&self, _track: zbus::zvariant::ObjectPath<'_>, _pos: i64) {}
-    fn open_uri(&self, _uri: String) {}
-    #[zbus(property)] fn playback_status(&self) -> String { let m = media(); (if m.playing { "Playing" } else if m.has { "Paused" } else { "Stopped" }).into() }
-    #[zbus(property)] fn rate(&self) -> f64 { 1.0 }
-    #[zbus(property)] fn minimum_rate(&self) -> f64 { 1.0 }
-    #[zbus(property)] fn maximum_rate(&self) -> f64 { 1.0 }
-    #[zbus(property)] fn volume(&self) -> f64 { 1.0 }
-    #[zbus(property)] fn position(&self) -> i64 { 0 }
-    #[zbus(property)] fn can_go_next(&self) -> bool { true }
-    #[zbus(property)] fn can_go_previous(&self) -> bool { true }
-    #[zbus(property)] fn can_play(&self) -> bool { true }
-    #[zbus(property)] fn can_pause(&self) -> bool { true }
-    #[zbus(property)] fn can_seek(&self) -> bool { false }
-    #[zbus(property)] fn can_control(&self) -> bool { true }
-    #[zbus(property)]
-    fn metadata(&self) -> std::collections::HashMap<String, zbus::zvariant::OwnedValue> {
-        use zbus::zvariant::{ObjectPath, OwnedValue, Value};
-        let m = media(); let mut h = std::collections::HashMap::new();
-        let mut put = |k: &str, v: Value<'_>| { if let Ok(o) = OwnedValue::try_from(v) { h.insert(k.to_string(), o); } };
-        if let Ok(p) = ObjectPath::try_from("/org/ri/music/track") { put("mpris:trackid", Value::from(p)); }
-        if m.has {
-            put("xesam:title", Value::from(m.title.clone()));
-            put("xesam:artist", Value::from(vec![m.artist.clone()]));
-            if m.art.starts_with("http") { put("mpris:artUrl", Value::from(m.art.clone())); }
-            if m.length_us > 0 { put("mpris:length", Value::from(m.length_us)); }
-        }
-        h
-    }
-}
-async fn mpris_start(app: tauri::AppHandle) -> zbus::Result<zbus::Connection> {
-    zbus::connection::Builder::session()?.name("org.mpris.MediaPlayer2.ri_music")?
-        .serve_at("/org/mpris/MediaPlayer2", MprisRoot { app: app.clone() })?.serve_at("/org/mpris/MediaPlayer2", MprisPlayer { app })?.build().await
-}
 #[tauri::command]
 fn media_set(title: String, artist: String, art: String, playing: bool, length: f64, has: bool) {
     *MEDIA.lock().unwrap_or_else(|e| e.into_inner()) = Some(MediaState { title, artist, art, playing, has, length_us: (length * 1e6) as i64 });
-    if let Some(c) = MCONN.get() { let c = c.clone(); tauri::async_runtime::spawn(async move {
-        let Ok(iref) = c.object_server().interface::<_, MprisPlayer>("/org/mpris/MediaPlayer2").await else { return };
-        let ctx = iref.signal_emitter(); let p = iref.get().await;
-        let _ = p.playback_status_changed(ctx).await; let _ = p.metadata_changed(ctx).await;
-    }); }
+    #[cfg(target_os = "linux")] mpris::changed();
 }
 fn make_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::{menu::{Menu, MenuItem, PredefinedMenuItem}, tray::TrayIconBuilder};
@@ -1832,28 +1770,17 @@ fn make_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 // ---------------------------------------------------------------- system settings: start at login, cache
-fn home_dir() -> PathBuf { PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())) }
-fn autostart_file() -> PathBuf { home_dir().join(".config/autostart/ri-music.desktop") }
 #[tauri::command]
-fn autostart_get() -> bool { autostart_file().exists() }
+async fn autostart_get() -> bool { os::autostart_on() }
 #[tauri::command]
-fn autostart_set(on: bool) -> Result<(), String> {
-    let f = autostart_file();
-    if !on { let _ = fs::remove_file(&f); return Ok(()); }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    // prefer the launcher script next to the build (it rebuilds when the source changed)
-    let launcher = exe.ancestors().nth(3).map(|d| d.join("ri-music.sh")).filter(|p| p.exists()).unwrap_or(exe);
-    if let Some(d) = f.parent() { fs::create_dir_all(d).map_err(|e| e.to_string())?; }
-    fs::write(&f, format!("[Desktop Entry]\nType=Application\nName=RI Music\nExec=\"{}\"\nIcon=ri-music\nTerminal=false\nX-GNOME-Autostart-enabled=true\nX-KDE-autostart-after=panel\n", launcher.display())).map_err(|e| e.to_string())
-}
-fn data_dir() -> PathBuf { home_dir().join(".local/share/app.ri.music") }
-const CACHE_DIRS: [&str; 2] = ["WebKitCache", "CacheStorage"];
+async fn autostart_set(on: bool) -> Result<(), String> { os::autostart(on) }
+fn data_dir() -> PathBuf { os::data() }
 fn dir_size(p: &std::path::Path) -> u64 {
     let Ok(rd) = fs::read_dir(p) else { return 0 };
     rd.flatten().map(|e| match e.file_type() { Ok(t) if t.is_dir() => dir_size(&e.path()), Ok(_) => e.metadata().map(|m| m.len()).unwrap_or(0), _ => 0 }).sum()
 }
 #[tauri::command]
-fn cache_info() -> Value { let d = data_dir(); serde_json::json!({ "bytes": CACHE_DIRS.iter().map(|c| dir_size(&d.join(c))).sum::<u64>(), "pending": d.join(".clear-cache").exists() }) }
+fn cache_info() -> Value { let d = data_dir(); serde_json::json!({ "bytes": os::web_cache().iter().map(|c| dir_size(c)).sum::<u64>(), "pending": d.join(".clear-cache").exists() }) }
 // WebKit holds its cache open while running, so it is cleared at the next start
 #[tauri::command]
 fn cache_clear() -> Result<(), String> { fs::write(data_dir().join(".clear-cache"), b"1").map_err(|e| e.to_string()) }
@@ -1861,8 +1788,8 @@ fn clear_cache_if_asked() {
     let d = data_dir(); let asked = fs::remove_file(d.join(".clear-cache")).is_ok();
     // size limit chosen in Settings > System (S.sys.cacheMb in the library file); 0 or missing = no limit
     let limit = fs::read_to_string(d.join("library.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v["sys"]["cacheMb"].as_u64()).unwrap_or(0);
-    let over = limit > 0 && CACHE_DIRS.iter().map(|c| dir_size(&d.join(c))).sum::<u64>() > limit * 1_048_576;
-    if asked || over { for c in CACHE_DIRS { let _ = fs::remove_dir_all(d.join(c)); } }
+    let over = limit > 0 && os::web_cache().iter().map(|c| dir_size(c)).sum::<u64>() > limit * 1_048_576;
+    if asked || over { for c in os::web_cache() { let _ = fs::remove_dir_all(c); } }
 }
 
 // Keeps the log small: the last 300 KB are plenty to see what happened
@@ -1898,15 +1825,13 @@ fn main() {
             if let Ok(d) = app.path().app_data_dir() { let _ = fs::create_dir_all(&d); let _ = HELPER_DIR.set(d.clone()); spotdirect::init(d); tauri::async_runtime::spawn(spotdirect::warm()); std::thread::spawn(background); }
             let _ = fs::create_dir_all(dl_dir()); refresh_hosts(&srvs_load(app.handle()));
             if let Err(e) = make_tray(app) { eprintln!("tray: {e}"); }
-            { let h = app.handle().clone(); tauri::async_runtime::spawn(async move { match mpris_start(h).await { Ok(c) => { let _ = MCONN.set(c); } Err(e) => eprintln!("mpris: {e}") } }); }
+            #[cfg(target_os = "linux")] { let h = app.handle().clone(); tauri::async_runtime::spawn(async move { match mpris::start(h).await { Ok(c) => { let _ = mpris::MCONN.set(c); } Err(e) => eprintln!("mpris: {e}") } }); }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![mods::mods_list, mods::mods_open, sp_direct_refused, store::prep_submit, store::prep_state, store::store_info, yt_music_types, sp_direct_status, sp_direct_login, sp_direct_logout, sp_direct_url, set_opaque, search, stream_url, stream_info, match_tracks, ytm_radio, ytm_lyrics, now_set, notify, import_playlist, load_state, save_state, spotify_status, spotify_login, spotify_logout, spotify_library, spotify_tracks, log, selftest, scrobble_status, scrobble_lb, scrobble_lf_login, scrobble_lf_web, open_url, google_status, google_logout, google_login, google_library, google_tracks, yt_status, yt_logout, yt_login, yt_library, yt_tracks, video_url, spotify_link, sc_status, sc_logout, sc_login, sc_library, sc_tracks, local_add, local_remove, srv_status, srv_logout, srv_login, plex_login, srv_library, srv_tracks, scrobble_clear, scrobble, discord_set, radio_search, radio_facets, radio_click, radio_play, radio_now, autostart_get, autostart_set, cache_info, cache_clear, audio_outputs, audio_route, dl_list, dl_start, dl_remove, dl_open, gapless_files, media_set])
         .build(tauri::generate_context!())
         .expect("error while building RI Music")
         .run(|_app, event| {
-            // WebKit's web process can hit a Mesa heap bug in its own exit cleanup (and KDE then shows a crash report).
-            // Stopping our children first lets the app close silently.
-            if let tauri::RunEvent::Exit = event { let _ = Command::new("pkill").args(["-9", "-P", &std::process::id().to_string()]).status(); }
+            if let tauri::RunEvent::Exit = event { os::stop_children(); }
         });
 }
