@@ -65,7 +65,7 @@ function sections(id) {
     R.toggle('Aurora background', 'Soft colour from the album art behind everything', () => u.aurora, v => u.aurora = v),
     R.toggle('Moving background', 'The aurora drifts slowly (uses more battery)', () => u.aurAnim, v => u.aurAnim = v),
     R.toggle('Animations', 'Cards rising, discs spinning, smooth transitions', () => u.anim, v => u.anim = v),
-    R.toggle('Battery saver', 'Nothing spins, the fan stays quiet', () => u.saver, v => u.saver = v),
+    R.toggle('Light mode', 'No blur and nothing spins. For older laptops, or when the fan gets loud. Turns on by itself on small computers', () => u.saver, v => u.saver = v),
     R.toggle('Auto-save power when idle', 'After 20 s untouched, or when the window is in the background, animations and the visualizer pause. Move the mouse and it wakes instantly', () => u.idleSave !== false, v => u.idleSave = v),
     R.range('Glass blur', 'How frosted the glass panels look', 6, 50, () => u.blur, v => { u.blur = v; P.applyUi(); }, v => v + 'px'),
     R.h('Custom style'),

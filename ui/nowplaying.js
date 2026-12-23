@@ -108,9 +108,11 @@ sk.onchange = () => { au().currentTime = sk.value / 1000 * (au().duration || 0);
 const nv = $('#npVol'); nv.value = S.vol ?? 80; fillR(nv);
 nv.oninput = () => { fillR(nv); $('#vol').value = nv.value; $('#vol').oninput({ target: $('#vol') }); };
 $('#vol').addEventListener('input', () => { nv.value = $('#vol').value; fillR(nv); });
-const lyr$ = () => { st.classList.toggle('lyrics-open'); $('#npLyrBtn').classList.toggle('on', st.classList.contains('lyrics-open')); };
+// the list was hidden until now, so it could not scroll along: go to the line being sung at once
+const jumpLyr = () => { lyrIdx = -1; syncLyrics(au().currentTime); };
+const lyr$ = () => { st.classList.toggle('lyrics-open'); $('#npLyrBtn').classList.toggle('on', st.classList.contains('lyrics-open')); jumpLyr(); };
 $('#npLyrBtn').onclick = lyr$; $('#npLine').onclick = lyr$;
-$('#lyricsBtn').onclick = () => { if (!open()) { toggleStage(); st.classList.add('lyrics-open'); $('#npLyrBtn').classList.add('on'); } else lyr$(); };
+$('#lyricsBtn').onclick = () => { if (!open()) { toggleStage(); st.classList.add('lyrics-open'); $('#npLyrBtn').classList.add('on'); jumpLyr(); } else lyr$(); };
 window.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   if (qd.classList.contains('open')) { qd.classList.remove('open'); $('#npQueue').classList.remove('on'); } else if (open()) toggleStage();

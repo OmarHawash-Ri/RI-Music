@@ -132,7 +132,13 @@ const THEMES = {
   matcha: ['#7bed9f', '#2ed573', '#1e90ff'], rose: ['#ff9a9e', '#fbc2eb', '#a18cd1'], ytm: ['#ff0033', '#ff4e45', '#7a0019'], mono: ['#ffffff', '#9aa0a6', '#5f6368'],
 };
 const THEME_NAMES = { obsidian: 'Obsidian (follows art)', neon: 'Neon', sunset: 'Sunset', ocean: 'Ocean', matcha: 'Matcha', rose: 'Rosé', ytm: 'Classic Red', mono: 'Mono' };
+// an old or small computer (4 processor threads or fewer, or a graphics chip that only pretends) gets Light mode by itself, once; the switch stays yours
+function weakMachine() {
+  let gpu = ''; try { const g = document.createElement('canvas').getContext('webgl'), d = g.getExtension('WEBGL_debug_renderer_info'); gpu = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension('WEBGL_lose_context')?.loseContext(); } catch {}
+  return (navigator.hardwareConcurrency || 8) <= 4 || /llvmpipe|softpipe|swiftshader|basic render/i.test(gpu);
+}
 function applyUi() {
+  if (U().lightChecked === undefined) { U().lightChecked = true; if (weakMachine()) { U().saver = true; toast('Light mode is on, so this computer stays cool. You can change it in Settings.', 7000); save(); } }
   const u = U(), r = document.documentElement.style, th = THEMES[u.theme], b = document.body.classList;
   if (th) { r.setProperty('--c1', th[0]); r.setProperty('--c2', th[1]); r.setProperty('--c3', th[2]); }
   else if (window.__wasFixed) { ['--c1', '--c2', '--c3'].forEach(k => r.removeProperty(k)); if (cur) paletteFrom(cur.thumb, cur.title); }
@@ -150,7 +156,7 @@ function uiMenu(x, y) {
     <div class="it" data-t2="aurora"><span>Aurora background</span>${sw('aurora')}</div>
     <div class="it" data-t2="anim"><span>Animations</span>${sw('anim')}</div>
     <div class="it" data-t2="aurAnim"><span>Moving background (uses more battery)</span>${sw('aurAnim')}</div>
-    <div class="it" data-t2="saver"><span>Battery saver (nothing spins, quiet fan)</span>${sw('saver')}</div>
+    <div class="it" data-t2="saver"><span>Light mode (no blur, nothing spins: cool and smooth)</span>${sw('saver')}</div>
     <div class="it" data-t2="idleSave"><span>Auto-save power when idle (20 s untouched or window in background)</span>${sw('idleSave')}</div>
     <div class="hd">Glass blur · ${u.blur}px</div><div style="padding:4px 14px 8px"><input type="range" id="blurR" min="6" max="50" value="${u.blur}" style="width:100%"></div>
     <div class="hd">Accent colour</div><div style="display:flex;gap:10px;align-items:center;padding:4px 12px 8px"><input type="color" id="accC" value="${u.accent || '#fa2d55'}"><button class="chip" id="accR">Follow theme</button></div>`;

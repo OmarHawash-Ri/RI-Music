@@ -371,6 +371,12 @@ body[data-mode=video] .eq{border-radius:11px;padding-bottom:20px}
 body.saver .mdisc,body.saver .record,body.saver .card.now .cv,body.saver .spin{animation:none!important}
 body.saver #viz{display:none}
 body.saver #aurora i{animation:none!important}
+/* Light mode: frosted glass and soft blurred covers are what graphics chips work hardest for, so panels turn solid */
+body.saver *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.saver .glass{background:rgba(18,18,25,.94)}
+body.saver.light .glass{background:rgba(255,255,255,.95)}
+body.saver #grain,body.saver #stage .np-bg::before{display:none}
+body.saver .card:hover .cv::before,body.saver .tr:hover{transition:none}
 
 /* ======================= v3: one control design, pro icons, smaller vinyl ======================= */
 button:focus,button:focus-visible,input:focus,[tabindex]:focus{outline:none!important;box-shadow:none}

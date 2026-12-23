@@ -223,4 +223,18 @@ invoke('selftest').then(async m => {
   for (const t of l.slice(0, 2)) { const v = document.createElement('video'); v.muted = true; const t0 = performance.now(); try { v.src = await invoke('video_url', { url: t.url, height: 720 }); const a = Math.round(performance.now() - t0); v.play().catch(() => {}); await until(() => v.currentTime > .05, 20000); L(`video ${t.id}: address in ${a} ms, moving picture in ${Math.round(performance.now() - t0)} ms, ${v.videoWidth}x${v.videoHeight}`); } catch (e) { L('video failed: ' + e); } v.removeAttribute('src'); v.load(); }
   L('done'); await sl(1500); T?.window?.getCurrentWindow?.()?.close();
 });
+
+/* ---------- headless heat test (RI_SELFTEST=heat): holds each screen for a while so its CPU use can be measured from outside ---------- */
+invoke('selftest').then(async m => {
+  if (m !== 'heat') return; const sl = ms => new Promise(r => setTimeout(r, ms)), L = x => logd('heat test: ' + x);
+  await sl(3000); const dir = await invoke('gapless_files'); players.forEach(p => p.muted = true);
+  const t = { id: 'gl:a', title: 'Tone', artist: 'Test', duration: 6, thumb: 'ri.png', source: 'local', url: 'direct:file:' + dir + '/_gl_a.wav' };
+  const phase = async name => { await sl(3000); L('phase ' + name); await sl(12000); };
+  await phase('quiet');
+  repeat = true; playList([t], 0);
+  await phase('home');
+  toggleStage(); await phase('player');
+  document.body.classList.add('idle'); vizCheck?.(); await phase('background');
+  L('done'); au().pause(); purgeJunk(); T?.window?.getCurrentWindow?.()?.close();
+});
 })();
