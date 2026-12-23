@@ -1,0 +1,88 @@
+# Builds RI Music for Linux and Windows. Start it from the Actions tab.
+# Leave "tag" empty for a test build; give one (like v0.1.0) to publish a Release with the files.
+name: Build
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (empty = test build only)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install what the app is built with
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb dbus-x11
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "src-tauri -> ../target-public" }
+      - name: Build the .deb and .tar.gz
+        run: bash packaging/build.sh
+      - name: Code tests
+        run: cd src-tauri && cargo test --release
+        env: { CARGO_TARGET_DIR: "${{ github.workspace }}/target-test" }
+      - name: Install the package and start the app
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CACHE_HOME="$RUNNER_TEMP/cache" RI_SELFTEST=uifix
+          timeout 120 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" ri-music || true
+          cat "$XDG_DATA_HOME/app.ri.music/ri.log" | grep -v "idle O" || true
+          grep -q "uifix test: PASS equalizer" "$XDG_DATA_HOME/app.ri.music/ri.log"
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: "dist/*" }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "src-tauri -> ../target" }
+      - name: Build
+        shell: bash
+        run: |
+          export RI_SPOTIFY_CLIENT_ID=""
+          cd src-tauri && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release
+      - name: Code tests
+        shell: bash
+        run: cd src-tauri && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo test --release
+      - name: Pack the zip
+        shell: bash
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          d="ri-music-$ver-windows-x64"; mkdir -p "$d" dist
+          cp target/release/ri-music.exe README.md LICENSE NOTICE "$d/"
+          curl -fsSL -o "$d/yt-dlp.exe" https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe
+          7z a "dist/$d.zip" "$d"
+      - name: Start the app
+        shell: bash
+        run: |
+          export RI_SELFTEST=uifix
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          (cd "ri-music-$ver-windows-x64" && timeout 120 ./ri-music.exe) || true
+          log="$APPDATA/app.ri.music/ri.log"
+          cat "$log" | grep -v "idle O" || true
+          grep -q "uifix test: PASS equalizer" "$log"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "dist/*" }
+
+  release:
+    if: ${{ inputs.tag != '' }}
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ inputs.tag }}" }
+        run: |
+          cd files && sha256sum *.deb *.tar.gz *.zip > SHA256SUMS && cd ..
+          gh release create "$TAG" files/* --title "RI Music $TAG" --notes-file packaging/RELEASE_NOTES.md --target "$GITHUB_SHA"
