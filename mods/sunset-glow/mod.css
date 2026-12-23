@@ -1,0 +1,2 @@
+/* A style mod: plain CSS. --c1 --c2 --c3 colour the background, --accent the buttons. */
+body { --c1: #ff7a3d !important; --c2: #ff3d7f !important; --c3: #5b2a86 !important; --accent: #ff8a5c !important; }
