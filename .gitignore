@@ -1,0 +1,32 @@
+# build output
+target/
+src-tauri/target/
+src-tauri/gen/
+dist/
+*.zip
+*.log
+# private to this computer (own Spotify app id)
+src-tauri/.cargo/
+# downloaded by setup.sh
+bin/
+# local only: old copies, other people's projects, measurements
+backups/
+refs/
+random projects/
+diag/
+# leftover empty test folders
+/anim+aurora/
+/animations/
+/aurora/
+/baseline/
+/baseline,/
+/(dmabuf/
+/dmabuf/
+/(effects/
+/GPU/
+/off)/
+/OFF/
+/on,/
+/on)/
+/path/
+/ri-music.desktop

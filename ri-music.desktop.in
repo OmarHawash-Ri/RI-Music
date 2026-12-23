@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=RI Music
+GenericName=Music Player
+Comment=Ad-free liquid glass music for YouTube, SoundCloud and Spotify
+Exec="@DIR@/ri-music.sh"
+Icon=ri-music
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+Keywords=music;player;spotify;youtube;lyrics;
+StartupWMClass=ri-music
+StartupNotify=false
+Actions=mini;
+
+[Desktop Action mini]
+Name=Open RI Music
+Exec="@DIR@/ri-music.sh"

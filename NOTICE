@@ -1,0 +1,38 @@
+RI Music
+Copyright (C) 2026 Ri
+
+RI Music is free software: you can use, change and share it under the terms of
+the GNU General Public License, version 3 (see LICENSE). It comes with no warranty.
+
+Additional term under section 7(b) of that license: if you share RI Music, or
+something made with its code, keep this credit in your README or About page,
+where people can see it:
+
+    Based on RI Music by Ri
+
+Thanks to
+---------
+ytm-rs (GPL-3.0): the design of the song store in src-tauri/src/store.rs follows its ideas.
+Spotifast (MIT): the approach for Spotify streaming in src-tauri/src/spotdirect.rs. Its license:
+
+MIT License
+
+Copyright (c) 2026 Carmine Paolino
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
