@@ -1,0 +1,14 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "KPlugin": {
+    "Id": "org.local.rilyricsbar",
+    "Name": "RI Lyrics Bar",
+    "Description": "A slim glass bar with the current synced lyric from RI Music",
+    "Icon": "view-media-lyrics",
+    "Category": "Multimedia",
+    "Version": "1.0",
+    "Authors": [{ "Name": "RI" }],
+    "License": "GPL-3.0-only"
+  }
+}
