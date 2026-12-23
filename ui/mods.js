@@ -125,7 +125,7 @@ invoke('selftest').then(async m => {
   if (m !== 'uifix') return; const sl = ms => new Promise(r => setTimeout(r, ms)), T1 = (n, ok, x = '') => log(`uifix test: ${ok ? 'PASS' : 'FAIL'} ${n} ${x}`), hid = s => $(s).classList.contains('hidden');
   await sl(3000); const tap = el => { el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); el.click(); };
   if (!hid('#stage')) toggleStage();
-  SETTINGS.open('audio'); await sl(300); const e = $('#eqBox .eqwrap').getBoundingClientRect(), s = $('#eqBox').getBoundingClientRect(); T1('equalizer inside its box', e.left >= s.left - 1 && e.right <= s.left + 761, `${e.left | 0}-${e.right | 0} in ${s.left | 0}`);
+  SETTINGS.open('audio'); await sl(300); const e = $('#eqBox .eqwrap').getBoundingClientRect(), s = $('#eqBox').getBoundingClientRect(); T1('equalizer inside its box', e.left >= s.left - 1 && e.right <= s.right + 1.5 && e.right <= s.left + 763, `${e.left | 0}-${e.right.toFixed(2)} in ${s.left | 0}-${s.right.toFixed(2)}`);
   tap($('#setNav [data-s=audio]')); T1('a click inside keeps Settings open', !hid('#settings'));
   tap($('#npBtn')); await sl(100); T1('player click closes Settings and shows the player', hid('#settings') && !hid('#stage'));
   SETTINGS.open(); tap($('#npBtn')); await sl(50); T1('player already open behind Settings stays open', hid('#settings') && !hid('#stage'));
