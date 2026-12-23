@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RI Music</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="aurora"><i></i><i></i><i></i></div>
+  <div id="grain"></div>
+
+
+  <nav id="rail" class="glass">
+    <button class="rl" id="railLogo" title="RI Music"><img src="ri.png" alt=""></button>
+    <button class="rb" data-nav="home" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button>
+    <button class="rb" data-nav="library" title="Library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16M9 4v16M14 6l4.5 13.5M4 20h10"/><path d="M14 6l3-1 4 12"/></svg></button>
+    <button class="rb" data-nav="radio" title="Radio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></button>
+    <button class="rb" data-nav="video" title="Video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="M10 9.2v5.6l4.8-2.8z"/></svg></button>
+    <button class="rb" data-nav="search" title="Search ( / )"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+    <div class="rail-gap"></div>
+    <button class="rb" id="spBtn" data-pop title="Sources &amp; accounts"><span class="sdot"></span><svg viewBox="0 0 24 24" width="17" height="17"><path d="M12 3l9 5-9 5-9-5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 13l9 5 9-5M3 17.5l9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".7" transform="translate(0 -2)"/></svg></button>
+    <button class="rb" id="setBtn" title="Settings (Ctrl+,)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </nav>
+
+  <header id="top" data-tauri-drag-region>
+    <div class="dots" id="dots" data-tauri-drag-region>
+      <button class="dot red" data-act="close" title="Close"><i>✕</i></button>
+      <button class="dot yel" data-act="min" title="Minimise"><i>–</i></button>
+      <button class="dot grn" data-act="max" title="Zoom"><i>＋</i></button>
+      <div class="seg glass" id="modeSeg"><button data-m="music" class="on" title="Music"><svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.6" fill="currentColor"/><circle cx="17.5" cy="16" r="2.6" fill="currentColor"/></svg></button><button data-m="video" title="Video"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></svg></button><button data-m="radio" title="Radio"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    </div>
+    <label class="search glass" id="searchbox">
+      <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="q" placeholder="Search everything…" autocomplete="off" spellcheck="false">
+      <kbd>/</kbd>
+      <button id="clearq" class="hidden" type="button">✕</button>
+    </label>
+    <div class="tools" data-tauri-drag-region>
+      <button class="pill glass sq" id="importBtn" data-pop title="Import a playlist link"><svg viewBox="0 0 24 24" width="17" height="17"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="home"></section>
+    <section id="results" class="hidden"></section>
+  </main>
+
+  <section id="theater" class="hidden"><video id="vid" muted playsinline preload="auto"></video><div id="shield"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 12l2.4 2.4 4.6-4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Ad-free<b id="shieldN"></b></div><div id="vidmsg"></div>
+    <div id="vbar"><button class="vb" id="vPlay" data-ic="play" title="Play / pause"></button><span id="vCur">0:00</span><input type="range" id="vSeek" min="0" max="1000" value="0"><span id="vDur">0:00</span><button class="vb" id="vFs" data-ic="expand" title="Fullscreen (F)"></button></div>
+    <button id="theaterClose" title="Close video (Esc)" data-ic="close"></button></section>
+
+  <section id="stage" class="hidden" data-skin="vinyl">
+    <div class="np-bg"></div>
+    <div class="np-visual" id="npVisual">
+      <div id="seekBubble"></div>
+      <div class="v-default"><img id="npArt" alt="" src="ri.png"></div>
+      <div class="v-vinyl" id="bigdisc">
+        <div class="platter"></div>
+        <div class="record" id="record" data-fin="marbled"><div class="label"><img id="bigart" alt="" src="ri.png"></div><i class="hole"></i></div>
+        <svg class="tonearm" viewBox="0 0 170 470"><g id="armG"><circle cx="128" cy="44" r="30" fill="#17181b" stroke="#34363b" stroke-width="2"/><circle cx="128" cy="44" r="12" fill="#2a2c31"/><path d="M128 44 L66 340" stroke="url(#armGrad)" stroke-width="9" stroke-linecap="round"/><path d="M66 340 L58 372" stroke="#c9ccd2" stroke-width="9" stroke-linecap="round"/><rect x="40" y="364" width="34" height="48" rx="7" transform="rotate(12 57 388)" fill="#15161a" stroke="#3a3d43" stroke-width="2"/><rect x="48" y="404" width="12" height="14" rx="2" transform="rotate(12 54 410)" fill="#ddd"/><path d="M128 44 L142 -6" stroke="#2a2c31" stroke-width="10" stroke-linecap="round"/></g><defs><linearGradient id="armGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eceff4"/><stop offset="1" stop-color="#8f949c"/></linearGradient></defs></svg>
+      </div>
+      <div class="v-poster">
+        <img id="posterArt" alt="" src="ri.png">
+        <svg class="arc" id="arcSvg"><path id="arcTicks"/><path id="arcTrack"/><path id="arcProg"/></svg>
+        <span class="arc-t top" id="arcDur">0:00</span><span class="arc-t bot" id="arcCur">0:00</span>
+      </div>
+    </div>
+    <div class="np-info">
+      <button class="np-close" id="npClose" data-ic="close" title="Close (Esc)"></button>
+      <div class="np-titles"><h2 id="stTitle"></h2><p id="stArtist"></p><small id="stFrom"></small></div>
+      <div class="np-mid">
+        <button class="np-line" id="npLine" title="Show all lyrics"></button>
+        <div class="np-up" id="npUp"><div class="np-up-h" id="npUpH">Up next</div><div id="npUpList"></div></div>
+        <div class="np-lyr"><div id="lyricsHead"><span id="lyricsSrc"></span></div><div id="lyricsBody"></div></div>
+      </div>
+      <div class="np-ctl">
+        <button class="npc" id="npShuffle" data-ic="shuffle" title="Shuffle"></button>
+        <button class="npc" id="npPrev" data-ic="prev" title="Previous"></button>
+        <button class="npc play" id="npPlay" title="Play / pause"></button>
+        <button class="npc" id="npNext" data-ic="next" title="Next"></button>
+        <button class="npc" id="npRepeat" data-ic="repeat" title="Repeat"></button>
+      </div>
+      <div class="np-seek"><span id="npCur">0:00</span><input type="range" id="npSeek" min="0" max="1000" value="0"><span id="npDur">0:00</span></div>
+      <div class="np-vol"><i data-ic="volLow"></i><input type="range" id="npVol" min="0" max="100" value="80"><i data-ic="volHigh"></i></div>
+      <div class="np-bottom">
+        <button class="npi" id="npHeart" title="Like"></button>
+        <button class="npi" id="npLyrBtn" data-ic="lyrics" title="Lyrics (L)"></button>
+        <button class="npi" id="npAuto" data-ic="infinity" title="Autoplay"></button>
+        <button class="npi" id="npQueue" data-ic="queue" title="Queue"></button>
+        <button class="npi" id="npMore" data-ic="more" title="Skin &amp; record"></button>
+      </div>
+    </div>
+    <aside id="queue">
+      <div class="q-head"><h3>Queue</h3><div class="q-seg"><button data-m="taste">For you</button><button data-m="familiar">Familiar</button><button data-m="discovery">Discovery</button></div><button class="q-x" id="qClose" title="Close">✕</button></div>
+      <div class="q-auto" id="qAuto"><i data-ic="infinity"></i><div><b>AutoPlay</b><span id="qAutoSub">Similar music, selected to play next</span></div><span class="sw" id="qAutoSw"></span></div>
+      <div class="q-list" id="queueList"></div>
+    </aside>
+  </section>
+
+  <footer id="island">
+    <div class="isl">
+      <div class="ipill glass np" id="npBtn" title="Open Now Playing">
+        <div class="mdisc" id="mdisc"><img id="art" alt="" src="ri.png"></div>
+        <div class="meta"><div id="title" class="t">RI Music</div><div id="artist" class="a">Search something to start</div></div>
+        <button class="icon" id="likeBtn" title="Like"></button>
+      </div>
+      <div class="ipill glass seekp"><div id="prog"><i></i></div><div class="time"><span id="cur">0:00</span><span class="sl">/</span><span id="dur">0:00</span></div><input type="range" id="seek" min="0" max="1000" value="0"></div>
+      <button class="ipill glass sqb icon" id="shuffleBtn" data-ic="shuffle" title="Shuffle"></button>
+      <div class="ipill glass ctl">
+        <button class="icon" id="prevBtn" data-ic="prev" title="Previous"></button>
+        <button class="play" id="playBtn" title="Play / pause"><span id="playIco" data-ic="play"></span></button>
+        <button class="icon" id="nextBtn" data-ic="next" title="Next"></button>
+      </div>
+      <button class="ipill glass sqb icon" id="repeatBtn" data-ic="repeat" title="Repeat"></button>
+      <div class="ipill glass volp"><i data-ic="volLow"></i><input type="range" id="vol" min="0" max="100" value="80" title="Volume"></div>
+      <div class="ipill glass right">
+        <button class="icon" id="miniBtn" data-ic="mini" title="Mini player (Ctrl+M)"></button>
+        <button class="icon" id="vidBtn" data-ic="video" title="Watch video"></button>
+        <button class="icon" id="lyricsBtn" data-ic="lyrics" title="Lyrics / Now Playing (L)"></button>
+      </div>
+    </div>
+  </footer>
+
+  <div id="pop" class="glass hidden"></div>
+  <div id="toast" class="glass hidden"></div>
+</div>
+<script src="app.js"></script>
+<script src="plugins.js"></script>
+<script src="taste.js"></script>
+<script src="discover.js"></script>
+<script src="nowplaying.js"></script>
+<script src="radio.js"></script>
+<script src="shell.js"></script>
+<script src="library.js"></script>
+<script src="desk.js"></script>
+<script src="settings.js"></script>
+<script src="mods.js"></script>
+<script src="idle.js"></script>
+</body>
+</html>
