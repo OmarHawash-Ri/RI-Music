@@ -3,11 +3,12 @@
 # Nothing private goes in: no Spotify id, and folder names of this computer are replaced.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
-root="$PWD"; ver="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)"
+root="$PWD"; export CFLAGS="-ffile-prefix-map=$HOME=/build" CXXFLAGS="-ffile-prefix-map=$HOME=/build"; ver="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)"
 export RI_SPOTIFY_CLIENT_ID="" RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$root=/build/ri-music"
 (cd src-tauri && CARGO_TARGET_DIR="$root/target-public" cargo build --release)
 bin=target-public/release/ri-music
-if grep -qaF "$HOME" "$bin"; then echo "The program still contains a private folder name. Stopping."; exit 1; fi
+# (on GitHub the folder names are GitHub's own, so there is nothing to hide there)
+if [ -z "${CI:-}" ] && grep -qaF "$HOME" "$bin"; then echo "The program still contains a private folder name. Stopping."; exit 1; fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT; mkdir -p dist
 
 desktop() { sed -e "s|\"@DIR@/ri-music.sh\"|$1|g" ri-music.desktop.in; }
