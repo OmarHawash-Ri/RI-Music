@@ -1,0 +1,14 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "KPlugin": {
+    "Id": "org.local.rilyrics",
+    "Name": "RI Lyrics",
+    "Description": "Synced lyrics and now playing from RI Music",
+    "Icon": "view-media-lyrics",
+    "Category": "Multimedia",
+    "Version": "1.0",
+    "Authors": [{ "Name": "RI" }],
+    "License": "GPL-3.0-only"
+  }
+}
