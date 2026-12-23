@@ -1,15 +1,73 @@
+<div align="center">
+
+<img src="assets/ri-128.png" width="96" alt="RI Music logo">
+
 # RI Music
 
-A light, glassy music player for Linux. Songs, videos, lyrics and live radio in one window.
+**A light, glassy music player for Linux and Windows.**<br>Songs, videos, synced lyrics, live radio and mods in one window.
 
-- Plays from YouTube Music, YouTube, SoundCloud, local files, Navidrome / Subsonic, Jellyfin and Plex
-- Shows your Spotify playlists and liked songs, and plays them
-- Synced lyrics, equalizer, crossfade, gapless playback, downloads
-- Keeps the songs you play on disk, so they start at once the next time
-- Thousands of live radio stations
-- **Mods:** slowed + reverb, nightcore, 8D, lo-fi, karaoke, looks, and [your own](docs/MODS.md)
+[**Download**](https://github.com/OmarHawash-Ri/RI-Music/releases/latest) · [What it can do](#what-it-can-do) · [How it works](#how-it-works) · [Make a mod](docs/MODS.md)
 
-## Install
+<img src="docs/images/demo.gif" width="860" alt="Playing a song, opening the player with moving lyrics and switching on a mod">
+
+</div>
+
+## A look inside
+
+| Home | Now playing, with lyrics that follow the song |
+| :---: | :---: |
+| <img src="docs/images/home.webp" alt="Home screen with records you played before"> | <img src="docs/images/player.webp" alt="Player with a turning record and synced lyrics"> |
+| **Your library as record spines** | **Live radio from all over the world** |
+| <img src="docs/images/library.webp" alt="Playlists shown like record spines on a shelf"> | <img src="docs/images/radio.webp" alt="Radio stations and countries"> |
+| **Mods: change the sound and the look** | **Equalizer and sound settings** |
+| <img src="docs/images/mods.webp" alt="The Mods page in Settings"> | <img src="docs/images/audio.webp" alt="Equalizer with ten bands"> |
+| **The Noir mod** | **Terminal + Old TV + Neon together** |
+| <img src="docs/images/noir.webp" alt="Player in black and white"> | <img src="docs/images/retro.webp" alt="Player with scan lines and a typewriter font"> |
+
+<sub>The songs, artists, covers and stations in these pictures are made up for the demo.</sub>
+
+## What it can do
+
+- **Many sources:** YouTube Music, YouTube, SoundCloud, local files, Navidrome / Subsonic, Jellyfin and Plex. Your Spotify playlists and liked songs show up too.
+- **Quick:** a new song starts in about a second. A song you played before starts from disk almost at once.
+- **Keeps going:** if a stream breaks or the internet drops, the song continues from the same second.
+- **Easy on your laptop:** about 0.1% of a processor core when idle. **Light mode** (no blur, nothing spins) turns on by itself on small computers, and you can switch it on anywhere.
+- **Lyrics** that follow the song, from LRCLIB and YouTube Music.
+- **Sound:** 10-band equalizer, crossfade, gapless playback, skip silence, volume levelling.
+- **Radio:** thousands of live stations, by genre or country.
+- **Mods:** slowed + reverb, nightcore, 8D, lo-fi, karaoke, seven looks, and [your own](docs/MODS.md).
+- **Downloads,** a mini player, media keys, scrobbling, and lyrics widgets for KDE Plasma.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A([You click a song]) --> B{Already<br>on disk?}
+    B -- yes --> P([It plays at once])
+    B -- no --> C[Find the stream] --> D[Play it while<br>saving it to disk] --> P
+    P --> N[Get the next<br>songs ready]
+    P -. stream breaks .-> R[Get a new stream,<br>same second] -.-> P
+```
+
+The screen is plain HTML, CSS and JavaScript. A small Rust program behind it finds the songs, saves them and hands them to the player. There is no server of ours in between: the app talks to the music services straight from your computer.
+
+## Download
+
+Get the newest version from [**Releases**](https://github.com/OmarHawash-Ri/RI-Music/releases/latest). It needs a 64-bit PC with Windows 10 or 11, or a recent Linux: Ubuntu 24.04, Debian 13, Fedora 40 or newer.
+
+**Windows (beta):** download the `windows-x64.zip`, unpack it and run `ri-music.exe`. Windows may warn that the file is not signed: choose *More info*, then *Run anyway*. It has not had daily use yet, so please open an issue if something is wrong.
+
+**Ubuntu, Debian, Mint, Pop!_OS:** download the `.deb`, then
+
+```bash
+sudo apt install ./ri-music_*_amd64.deb
+```
+
+**Other Linux:** download the `.tar.gz`, unpack it, and run `./install.sh` inside to add it to your app menu. You need WebKitGTK 4.1, libayatana-appindicator, the GStreamer plugins and `yt-dlp` from your package manager (names for Fedora and Arch are below).
+
+If the window stays blank, start it with `RI_SAFE_RENDER=1 ri-music`.
+
+## Build it yourself
 
 You need Linux with [Rust](https://rustup.rs), Python 3 with pip, and WebKitGTK 4.1.
 
@@ -46,6 +104,7 @@ Make a free app on [developer.spotify.com](https://developer.spotify.com/dashboa
 | `src-tauri/src/yt.rs` | fast YouTube lookups and downloads |
 | `src-tauri/src/store.rs` | songs on disk, preparing what comes next |
 | `widget/` | KDE Plasma lyrics widgets |
+| `packaging/build.sh` | makes the `.deb` and `.tar.gz` for a release |
 
 Tests: `cd src-tauri && cargo test --release`. Your library, settings and log (`ri.log`) are in `~/.local/share/app.ri.music`.
 

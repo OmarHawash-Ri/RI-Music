@@ -1,5 +1,6 @@
 # build output
 target/
+target-public/
 src-tauri/target/
 src-tauri/gen/
 dist/
