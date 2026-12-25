@@ -7,6 +7,8 @@ use std::fs::File;
 pub fn cmd(program: &str) -> Command {
     #[allow(unused_mut)] let mut c = Command::new(program);
     #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
+    // the AppImage points Python and libraries at its own folder; programs of your computer must not see that
+    #[cfg(not(windows))] if std::env::var_os("APPIMAGE").is_some() { c.env_remove("PYTHONHOME").env_remove("PYTHONPATH").env_remove("LD_LIBRARY_PATH"); }
     c
 }
 // a web address in your browser, or a folder in your file manager
@@ -62,6 +64,8 @@ mod auto {
         // prefer the launcher script: next to the program, or next to the build (that one rebuilds when the source changed)
         let launcher = exe.ancestors().skip(1).take(3).map(|d| d.join("ri-music.sh")).find(|p| p.exists()).unwrap_or(exe);
         let launcher = if launcher.starts_with("/usr/lib/ri-music") { PathBuf::from("/usr/bin/ri-music") } else { launcher };
+        // inside an AppImage the program lives in a temporary folder: start the .AppImage file itself
+        let launcher = std::env::var_os("APPIMAGE").map(PathBuf::from).unwrap_or(launcher);
         if let Some(d) = f.parent() { fs::create_dir_all(d).map_err(|e| e.to_string())?; }
         fs::write(&f, format!("[Desktop Entry]\nType=Application\nName=RI Music\nExec=\"{}\"\nIcon=ri-music\nTerminal=false\nX-GNOME-Autostart-enabled=true\nX-KDE-autostart-after=panel\n", launcher.display())).map_err(|e| e.to_string())
     }
