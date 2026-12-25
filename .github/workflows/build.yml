@@ -1,5 +1,5 @@
 # Builds RI Music for Linux and Windows. Start it from the Actions tab.
-# Leave "tag" empty for a test build; give one (like v0.1.0) to publish a Release with the files.
+# Leave "tag" empty for a test build; give one (like v0.2.0) to publish a Release with the files.
 name: Build
 on:
   workflow_dispatch:
@@ -12,29 +12,106 @@ permissions:
   contents: read
 
 jobs:
+  # built on an older Ubuntu on purpose: the files then also run on every newer Linux
   linux:
     runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    env: { DEBIAN_FRONTEND: noninteractive }
     steps:
-      - uses: actions/checkout@v4
       - name: Install what the app is built with
-        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb dbus-x11
+        run: |
+          apt-get update && apt-get install -y build-essential pkg-config curl wget file git ca-certificates xdg-utils desktop-file-utils \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus dbus-x11 python3 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: "src-tauri -> ../target-public" }
       - name: Build the .deb and .tar.gz
         run: bash packaging/build.sh
       - name: Code tests
-        run: cd src-tauri && cargo test --release
-        env: { CARGO_TARGET_DIR: "${{ github.workspace }}/target-test" }
-      - name: Install the package and start the app
-        run: |
-          sudo apt-get install -y ./dist/*.deb
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CACHE_HOME="$RUNNER_TEMP/cache" RI_SELFTEST=uifix
-          timeout 120 dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" ri-music || true
-          cat "$XDG_DATA_HOME/app.ri.music/ri.log" | grep -v "idle O" || true
-          grep -q "uifix test: PASS equalizer" "$XDG_DATA_HOME/app.ri.music/ri.log"
+        run: cd src-tauri && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-test" cargo test --release
+      - name: Build the AppImage
+        run: bash packaging/appimage.sh
+      - name: Start the AppImage
+        run: APPIMAGE_EXTRACT_AND_RUN=1 bash packaging/selftest.sh "$(ls "$PWD"/dist/*.AppImage)"
       - uses: actions/upload-artifact@v4
-        with: { name: linux, path: "dist/*" }
+        with:
+          name: linux
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+            dist/*.AppImage
+
+  rpm:
+    needs: linux
+    runs-on: ubuntu-24.04
+    container: fedora:latest
+    steps:
+      - run: dnf install -y rpm-build dpkg tar gzip
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: dist }
+      - run: bash packaging/rpm.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: rpm, path: "dist/*.rpm" }
+
+  arch:
+    needs: linux
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel tar gzip
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: dist }
+      - run: bash packaging/arch.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: arch, path: "dist/*.pkg.tar.zst" }
+
+  # install each package on the real distro and start the app there
+  try:
+    needs: [linux, rpm, arch]
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian 12
+            image: debian:12
+            artifact: linux
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb xvfb xauth dbus dbus-x11
+          - name: Ubuntu 26.04
+            image: ubuntu:26.04
+            artifact: linux
+            install: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb xvfb xauth dbus dbus-x11
+          - name: Fedora
+            image: fedora:latest
+            artifact: rpm
+            install: dnf install -y ./dist/*.rpm xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
+          - name: openSUSE Tumbleweed
+            image: opensuse/tumbleweed
+            artifact: rpm
+            install: zypper --non-interactive --gpg-auto-import-keys refresh && zypper --non-interactive --no-gpg-checks install tar gzip ./dist/*.rpm xvfb-run xauth dbus-1-daemon
+          - name: Arch
+            image: archlinux:latest
+            artifact: arch
+            install: pacman -Syu --noconfirm && pacman -U --noconfirm ./dist/*.pkg.tar.zst && pacman -S --noconfirm --needed xorg-server-xvfb xorg-xauth dbus
+    name: try on ${{ matrix.name }}
+    steps:
+      - name: openSUSE needs tar before the code can be fetched
+        if: startsWith(matrix.image, 'opensuse')
+        run: zypper --non-interactive install tar gzip
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ matrix.artifact }}", path: dist }
+      - name: Install the package
+        run: ${{ matrix.install }}
+      - name: Start the app
+        run: bash packaging/selftest.sh ri-music
 
   windows:
     runs-on: windows-latest
@@ -51,20 +128,25 @@ jobs:
       - name: Code tests
         shell: bash
         run: cd src-tauri && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo test --release
-      - name: Pack the zip
+      - name: Pack the zip and the setup .exe
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          $d = "ri-music-$ver-windows-x64"
+          New-Item -ItemType Directory -Force $d, dist | Out-Null
+          Copy-Item target/release/ri-music.exe, README.md, LICENSE, NOTICE $d
+          Invoke-WebRequest https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile "$d/yt-dlp.exe"
+          7z a "dist/$d.zip" $d
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
+          & $nsis "/DVERSION=$ver" "/DSRC=$PWD\$d" "/DOUT=$PWD\dist\RI-Music-$ver-setup.exe" packaging\windows.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Install with the setup .exe and start the app
         shell: bash
         run: |
-          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
-          d="ri-music-$ver-windows-x64"; mkdir -p "$d" dist
-          cp target/release/ri-music.exe README.md LICENSE NOTICE "$d/"
-          curl -fsSL -o "$d/yt-dlp.exe" https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe
-          7z a "dist/$d.zip" "$d"
-      - name: Start the app
-        shell: bash
-        run: |
+          MSYS_NO_PATHCONV=1 ./dist/*-setup.exe /S
           export RI_SELFTEST=uifix
-          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
-          (cd "ri-music-$ver-windows-x64" && timeout 120 ./ri-music.exe) || true
+          (cd "$LOCALAPPDATA/Programs/RI Music" && timeout 120 ./ri-music.exe) || true
           log="$APPDATA/app.ri.music/ri.log"
           cat "$log" | grep -v "idle O" || true
           grep -q "uifix test: PASS equalizer" "$log"
@@ -73,7 +155,7 @@ jobs:
 
   release:
     if: ${{ inputs.tag != '' }}
-    needs: [linux, windows]
+    needs: [linux, rpm, arch, try, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -84,5 +166,5 @@ jobs:
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ inputs.tag }}" }
         run: |
-          cd files && sha256sum *.deb *.tar.gz *.zip > SHA256SUMS && cd ..
+          (cd files && sha256sum -- * > ../SHA256SUMS) && mv SHA256SUMS files/
           gh release create "$TAG" files/* --title "RI Music $TAG" --notes-file packaging/RELEASE_NOTES.md --target "$GITHUB_SHA"
