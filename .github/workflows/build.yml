@@ -33,17 +33,39 @@ jobs:
         run: bash packaging/build.sh
       - name: Code tests
         run: cd src-tauri && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target-test" cargo test --release
-      - name: Build the AppImage
-        run: bash packaging/appimage.sh
-      - name: Start the AppImage
-        run: APPIMAGE_EXTRACT_AND_RUN=1 bash packaging/selftest.sh "$(ls "$PWD"/dist/*.AppImage)"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
             dist/*.deb
             dist/*.tar.gz
-            dist/*.AppImage
+
+  # its own job: if it fails, the other Linux packages are still built and tried
+  appimage:
+    needs: linux
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    env: { DEBIAN_FRONTEND: noninteractive }
+    steps:
+      - name: Install what goes into the AppImage
+        run: |
+          apt-get update && apt-get install -y build-essential pkg-config curl wget file git ca-certificates xdg-utils desktop-file-utils patchelf \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus dbus-x11 python3 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: dist }
+      - name: Take the program out of the .tar.gz
+        run: mkdir -p target-public/release && tar -xzf dist/*.tar.gz -C target-public/release --strip-components=1 --wildcards '*/ri-music'
+      - name: Build the AppImage
+        run: bash packaging/appimage.sh
+      - name: Start the AppImage
+        run: APPIMAGE_EXTRACT_AND_RUN=1 bash packaging/selftest.sh "$(ls "$PWD"/dist/*.AppImage)"
+      - uses: actions/upload-artifact@v4
+        with: { name: appimage, path: "dist/*.AppImage" }
 
   rpm:
     needs: linux
@@ -155,7 +177,7 @@ jobs:
 
   release:
     if: ${{ inputs.tag != '' }}
-    needs: [linux, rpm, arch, try, windows]
+    needs: [linux, appimage, rpm, arch, try, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
