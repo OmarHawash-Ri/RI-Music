@@ -6,7 +6,7 @@
 
 **A light, glassy music player for Linux and Windows.**<br>Songs, videos, synced lyrics, live radio and mods in one window.
 
-[**Download**](https://github.com/OmarHawash-Ri/RI-Music/releases/latest) · [What it can do](#what-it-can-do) · [How it works](#how-it-works) · [Make a mod](docs/MODS.md)
+[**Download**](https://github.com/OmarHawash-Ri/RI-Music/releases/latest) · [Website](https://omarhawash-ri.github.io/RI-Music/) · [What it can do](#what-it-can-do) · [How it works](#how-it-works) · [Make a mod](docs/MODS.md)
 
 <img src="docs/images/demo.gif" width="860" alt="Playing a song, opening the player with moving lyrics and switching on a mod">
 
