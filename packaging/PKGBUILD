@@ -1,0 +1,17 @@
+# Arch, Manjaro, EndeavourOS: made from the .deb of the same release
+pkgname=ri-music
+pkgver=0
+pkgrel=1
+pkgdesc="Light, glassy music player for Linux"
+arch=(x86_64)
+url="https://github.com/OmarHawash-Ri/RI-Music"
+license=(GPL-3.0-only)
+depends=(webkit2gtk-4.1 gtk3 libayatana-appindicator gst-plugins-good gst-plugins-bad gst-libav python yt-dlp xdg-utils)
+optdepends=('libpulse: choose the output device' 'libnotify: song messages')
+options=(!strip !debug)
+source=(ri-music.deb)
+noextract=(ri-music.deb)
+sha256sums=(SKIP)
+package() {
+  bsdtar -xOf "$srcdir/ri-music.deb" 'data.tar.*' | bsdtar -xf - -C "$pkgdir"
+}

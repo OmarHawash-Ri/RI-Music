@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "active": true,
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true,
+        "files": { "/usr/bin/yt-dlp": "../target-public/yt-dlp" }
+      }
+    }
+  }
+}

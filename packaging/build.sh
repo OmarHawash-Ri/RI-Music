@@ -13,6 +13,9 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT; mkdir -p dist
 
 desktop() { sed -e "s|\"@DIR@/ri-music.sh\"|$1|g" ri-music.desktop.in; }
 
+# the oldest system library the program runs with = the one of the computer building it
+glibc="$(getconf GNU_LIBC_VERSION | cut -d' ' -f2)"
+
 # .deb (Debian, Ubuntu, Mint, Pop!_OS)
 d="$work/deb"; doc="$d/usr/share/doc/ri-music"
 mkdir -p "$d/DEBIAN" "$d/usr/bin" "$d/usr/lib/ri-music" "$d/usr/share/applications" "$doc"
@@ -27,7 +30,7 @@ Version: $ver
 Architecture: amd64
 Maintainer: Ri <156712526+OmarHawash-Ri@users.noreply.github.com>
 Installed-Size: $(du -sk "$d/usr" | cut -f1)
-Depends: libc6 (>= 2.39), libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, libayatana-appindicator3-1, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, python3, xdg-utils
+Depends: libc6 (>= $glibc), libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, libayatana-appindicator3-1, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, python3, xdg-utils
 Recommends: yt-dlp, pulseaudio-utils, libnotify-bin
 Section: sound
 Priority: optional
